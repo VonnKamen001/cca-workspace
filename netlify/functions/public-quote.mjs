@@ -1,3 +1,4 @@
+import {enrichSources} from '../lib/source-flow.mjs';
 const cache = new Map();
 let industryBlockedUntil=0;
 const aliases={apple:'AAPL',microsoft:'MSFT',nvidia:'NVDA',amazon:'AMZN',alphabet:'GOOGL',google:'GOOGL',meta:'META',tesla:'TSLA',netflix:'NFLX',adobe:'ADBE',salesforce:'CRM',oracle:'ORCL',walmart:'WMT',costco:'COST',intel:'INTC',amd:'AMD'};
@@ -10,7 +11,7 @@ export function parsePublicQuote(html,ticker){
  const cells=[...snapshot.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(m=>text(m[1]));
  const values={};for(let i=0;i+1<cells.length;i+=2)values[cells[i]]=cells[i+1];
  const industryLink=html.match(/<a[^>]+href="[^"]*[?&](?:amp;)?f=(ind_[a-z0-9_]+)[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
- const keys=['Market Cap','Enterprise Value','Income','Sales','P/E','EV/EBITDA','EV/Sales','Shs Outstand','Price'];
+ const keys=['EBITDA','Market Cap','Enterprise Value','Income','Sales','P/E','EV/EBITDA','EV/Sales','Shs Outstand','Price'];
  const fields=Object.fromEntries(keys.map(key=>[key,values[key]&&values[key]!=='-'?values[key]:null]));
  const peersStart=html.indexOf('>Peers</a>'),peersEnd=html.indexOf('>Held by</a>',peersStart);
  const peersSection=peersStart>=0?html.slice(peersStart,peersEnd>peersStart?peersEnd:peersStart+30000):'';
@@ -52,6 +53,6 @@ export default async(request)=>{
  const query=(new URL(request.url).searchParams.get('query')||'').trim();
  const ticker=query.match(/\(([A-Z0-9.-]{1,15})\)$/i)?.[1]?.toUpperCase()||aliases[query.toLowerCase()]||query.toUpperCase();
  if(!/^[A-Z][A-Z0-9.-]{0,14}$/.test(ticker))return Response.json({error:'Please enter the stock ticker, such as AAPL. Name lookup currently supports a small set of common companies.'},{status:400});
- try{const result={...await quote(ticker)};if(new URL(request.url).searchParams.get('discover')==='1'){try{result.peer_candidates=await discoverPeers(result);result.peer_discovery='same-industry';}catch(error){result.peer_candidates=rankSuggestedPeers(result);result.peer_discovery='suggested-fallback';result.discovery_note=error.message;}}return Response.json(result,{headers:{'Cache-Control':'private, max-age=300','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});}catch(error){return Response.json({error:error.name==='TimeoutError'?'Finviz did not respond in time. Try later or import source snapshots.':error.message},{status:502,headers:{'Cache-Control':'no-store'}});}
+ try{let primary;try{primary=await quote(ticker);}catch(error){primary={ticker,name:ticker,fields:{},peers:[],peer_details:[],industry:null,source:'Finviz',source_url:`https://finviz.com/quote.ashx?t=${encodeURIComponent(ticker)}`,retrieved_at:new Date().toISOString(),finviz_error:error.message};}const result=await enrichSources(primary);if(new URL(request.url).searchParams.get('discover')==='1'){try{result.peer_candidates=await discoverPeers(result);result.peer_discovery='same-industry';}catch(error){result.peer_candidates=rankSuggestedPeers(result);result.peer_discovery='suggested-fallback';result.discovery_note=error.message;}}return Response.json(result,{headers:{'Cache-Control':'private, max-age=60','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});}catch(error){return Response.json({error:error.name==='TimeoutError'?'Finviz did not respond in time. Try later or import source snapshots.':error.message},{status:502,headers:{'Cache-Control':'no-store'}});}
 };
 export const config={rateLimit:{windowLimit:12,windowSize:60,aggregateBy:['ip','domain'],action:'rate_limit'}};

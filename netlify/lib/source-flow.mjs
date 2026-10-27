@@ -42,14 +42,15 @@ function yahooBundle(html,ticker){
 }
 export function parseYahoo(html,url){
  const ticker=decodeURIComponent(new URL(url).pathname.split('/')[2]||'');
- const bundle=yahooBundle(html,ticker),current=bundle.quote,raw=bundle.raw;const retrieved_at=new Date().toISOString();const scoped=scopedYahooJSON(html,ticker);const financialCurrency=scoped.match(/"financialCurrency"\s*:\s*"([A-Z]{3})"/)?.[1]||null;
- const pageText=clean(html);const quoteCurrency=scoped.match(/"currency"\s*:\s*"([A-Z]{3})"/)?.[1]||pageText.match(/Currency in ([A-Z]{3})/)?.[1]||null;
+ const bundle=yahooBundle(html,ticker),current=bundle.quote,raw=bundle.raw;const retrieved_at=new Date().toISOString();const scoped=scopedYahooJSON(html,ticker);const financialCurrency=bundle.summary.financialData?.financialCurrency||scoped.match(/"financialCurrency"\s*:\s*"([A-Z]{3})"/)?.[1]||null;
+ const pageText=clean(html);const quoteCurrency=current.currency||bundle.summary.price?.currency||scoped.match(/"currency"\s*:\s*"([A-Z]{3})"/)?.[1]||pageText.match(/Currency in ([A-Z]{3})/)?.[1]||null;
  const dateValue=raw(current.regularMarketTime);const asof=dateValue?new Date(dateValue*1000).toISOString():null;const quoteFrame=`Yahoo Finance:${ticker}:quote:${asof||retrieved_at}`;const tableFrame=`Yahoo Finance:${ticker}:statistics:${retrieved_at}`;
  const labels={'Price':[/^Price$/i],'Market Cap':[/^Market Cap(?:italization)?(?:\s|\(|$)/i],'Enterprise Value':[/^Enterprise Value(?:\s|\(|$)/i],'Sales':[/^Revenue\s*\(ttm\)/i],'EBITDA':[/^EBITDA(?:\s|$)/i],'Income':[/^Net Income Avi to Common\s*\(ttm\)/i,/^Net Income.*\(ttm\)/i],'EV/Sales':[/^Enterprise Value\/Revenue/i],'EV/EBITDA':[/^Enterprise Value\/EBITDA/i],'P/E':[/^Trailing P\/E/i],'Shs Outstand':[/^Shares Outstanding/i]};
  const structured={'Price':'regularMarketPrice','Market Cap':'marketCap','Enterprise Value':'enterpriseValue','Sales':'totalRevenue','EBITDA':'ebitda','Income':'netIncomeToCommon','EV/Sales':'enterpriseToRevenue','EV/EBITDA':'enterpriseToEbitda','P/E':'trailingPE','Shs Outstand':'sharesOutstanding'};
  const tables=[...html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)].map(table=>({ttm:/Revenue\s*\(ttm\)/i.test(clean(table[1])),rows:[...table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(row=>[...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(cell=>clean(cell[1]))).filter(row=>row.length>=2)}));
  const quarter=tables.flatMap(table=>table.rows).find(row=>/^Most Recent Quarter/.test(row[0]))?.[1];const parsedQuarter=quarter?new Date(quarter+' UTC'):null;const period_end=parsedQuarter&&!Number.isNaN(parsedQuarter.valueOf())?parsedQuarter.toISOString().slice(0,10):null;
  const pageSymbol=clean(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]||html.match(/<title>([\s\S]*?)<\/title>/i)?.[1]||'');const targetPage=pageSymbol.includes('('+ticker+')')||new RegExp('\\b'+ticker+'\\b').test(pageSymbol);
+ const periodEpoch=raw(bundle.summary.defaultKeyStatistics?.mostRecentQuarter);const bundlePeriodEnd=periodEpoch?new Date(periodEpoch*1000).toISOString().slice(0,10):null;
  const facts={};let tableMarketCap=null;for(const key of METRICS){let value=null,shown=null;let provenance='displayed statistic';let stamp=null;let frame=tableFrame;
  // Prefer the target page's displayed current column over embedded historical or unrelated quote records.
  if(targetPage)for(const table of tables){for(const row of table.rows){if(labels[key]?.some(pattern=>pattern.test(row[0]))&&(key!=='EBITDA'||/ttm/i.test(row[0])||table.ttm)){value=number(row[1]);if(value!==null){shown=row[1];break;}}}if(value!==null)break;}
@@ -60,8 +61,9 @@ export function parseYahoo(html,url){
  else if(key==='Price'){stamp=null;frame=null;provenance='displayed price; timestamp unconfirmed';}
  else{stamp=null;frame=tableFrame;}
  }
+ if(financial.has(key)){const currentValue=raw(bundle.summary.financialData?.[structured[key]]??bundle.summary.defaultKeyStatistics?.[structured[key]]);if(currentValue!==null){value=currentValue;shown=display(value);provenance='target-bound TTM financial record';}}
  if(value===null)value=jsonField(scoped,structured[key]);
- facts[key]=value===null?null:fact(key,value,'Yahoo Finance',url,{display:shown??display(value),currency:financial.has(key)?financialCurrency:quoteCurrency,as_of:stamp,period_end:financial.has(key)?period_end:null,retrieved_at,snapshot_id:frame,market_session:stamp?'regular':'unconfirmed',provenance});}
+ facts[key]=value===null?null:fact(key,value,'Yahoo Finance',url,{display:shown??display(value),currency:financial.has(key)?financialCurrency:quoteCurrency,as_of:stamp,period_end:financial.has(key)?(bundlePeriodEnd||(targetPage?period_end:null)):null,retrieved_at,snapshot_id:frame,market_session:stamp?'regular':'unconfirmed',provenance});}
  if(facts['Enterprise Value']&&tableMarketCap!==null)facts['Enterprise Value'].reference_market_cap={value:tableMarketCap,currency:quoteCurrency,snapshot_id:tableFrame,provenance:'Market cap displayed in the same valuation table',as_of:null};
  return facts;
 }
@@ -74,7 +76,7 @@ export function parseMacro(html,url,key){
  const currency=/(?:Millions|Billions) of (?:U\.?S\.?\s*\$|USD)|(?:Currency|currency) (?:in|is) USD/i.test(content)?'USD':null;
  return {[key]:fact(key,value,'Macrotrends',url,{currency,period_end})};
 }
-function compatible(a,b){if(['Price','Market Cap','Enterprise Value'].includes(a.key)&&(!a.as_of||!b.as_of)&&a.source!==b.source)return false;if(a.basis!==b.basis)return false;if(!ratios.has(a.key)&&a.key!=='Shs Outstand'&&(!a.currency||!b.currency||a.currency!==b.currency))return false;if(a.period_end&&b.period_end&&a.period_end!==b.period_end)return false;if(a.as_of&&b.as_of&&a.as_of!==b.as_of)return false;return true;}
+function compatible(a,b){if(['Price','Market Cap','Enterprise Value','EV/Sales','EV/EBITDA','P/E'].includes(a.key)&&(!a.as_of||!b.as_of)&&a.source!==b.source)return false;if(a.basis!==b.basis)return false;if(!ratios.has(a.key)&&a.key!=='Shs Outstand'&&(!a.currency||!b.currency||a.currency!==b.currency))return false;if(a.period_end&&b.period_end&&a.period_end!==b.period_end)return false;if(a.as_of&&b.as_of&&a.as_of!==b.as_of)return false;return true;}
 export function resolveLiveMetric(key,datasets,statuses){
  const observations=SOURCE_ORDER.map(source=>datasets[source]?.[key]).filter(Boolean);const initial=observations[0];
  const blocked=statuses.filter(s=>['blocked','rate-limited','cooldown','timeout','error','access-required'].includes(s.status));

@@ -18,10 +18,12 @@ export function parsePublicQuote(html,ticker){
  const peersSection=peersStart>=0?html.slice(peersStart,peersEnd>peersStart?peersEnd:peersStart+30000):'';
  const peerDetails=[...peersSection.matchAll(/<span\b[^>]*data-boxover-ticker="[A-Z0-9.-]{1,15}"[^>]*>/g)].map(match=>{const attr=key=>match[0].match(new RegExp('data-boxover-'+key+'="([^"]*)"'))?.[1];return {ticker:attr('ticker'),name:text(attr('company')||''),industry:text(attr('industry')||''),market_cap:attr('value')||null};}).filter(p=>p.ticker&&p.ticker!==ticker);
  const peers=peerDetails.map(p=>p.ticker);
- return {ticker,name,industry:industryLink?text(industryLink[2]):null,industry_filter:industryLink?.[1]||null,fields,peer_details:peerDetails,peers:[...new Set(peers)].filter(t=>t!==ticker).slice(0,12),source:'Finviz',source_url:`https://finviz.com/quote.ashx?t=${encodeURIComponent(ticker)}`,retrieved_at:new Date().toISOString(),status:'unverified',period:'Reporting period not established',note:'Public-page figures, not cross-checked. Reporting periods and quote timestamps may differ. No full valuation is generated from this snapshot.'};
+ let quote_as_of=null;const chartJSON=html.match(/\bvar\s+data\s*=\s*(\{[\s\S]*?\});\s*window\.globalChartConfig\.quoteData\s*=\s*data/);
+ if(chartJSON){try{const chart=JSON.parse(chartJSON[1]);const price=Number(fields.Price);const age=Date.now()-chart.lastTime*1000;if(chart.ticker===ticker&&Number.isFinite(chart.lastClose)&&Number.isFinite(price)&&Math.abs(chart.lastClose-price)<=Math.max(price,1)*.0001&&Number.isFinite(age)&&age>=-300000&&age<14*86400000)quote_as_of=new Date(chart.lastTime*1000).toISOString();}catch{}}
+ return {ticker,name,quote_as_of,industry:industryLink?text(industryLink[2]):null,industry_filter:industryLink?.[1]||null,fields,peer_details:peerDetails,peers:[...new Set(peers)].filter(t=>t!==ticker).slice(0,12),source:'Finviz',source_url:`https://finviz.com/quote.ashx?t=${encodeURIComponent(ticker)}`,retrieved_at:new Date().toISOString(),status:'unverified',period:'Reporting period not established',note:'Public-page figures, not cross-checked. Reporting periods and quote timestamps may differ. No full valuation is generated from this snapshot.'};
 }
 async function quote(ticker,fresh=false){
- const saved=cache.get(ticker);if(!fresh&&saved&&Date.now()-saved.time<600000)return saved.value;
+ const saved=cache.get(ticker);if(!fresh&&saved&&Date.now()-saved.time<60000)return saved.value;
  const response=await fetch(`https://finviz.com/quote.ashx?t=${encodeURIComponent(ticker)}&p=d`,{signal:AbortSignal.timeout(10000),headers:{'User-Agent':'CCAWorkspace/1.0 (public quote research)','Accept':'text/html'}});
  if(!response.ok)throw new Error(`Finviz returned HTTP ${response.status}. Public-page access is unavailable; no retry or access bypass was attempted.`);
  const html=await response.text();if(html.length>2000000)throw new Error('Unexpected quote response size.');

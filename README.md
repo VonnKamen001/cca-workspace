@@ -1,15 +1,19 @@
 # CCA workspace
 
-Private team workspace for comparable company analysis.
+Private comparable company analysis workspace. Manual Netlify previews only; no Git auto-publishing.
 
-## Current version
-Black and orange animated landing page with accessible company-entry and methodology dialogs. This is an interface preview. No live financial data, peer selection, valuation calculations, or company lookup is connected. No financial figures are fabricated or displayed.
+## Current features
+Black and orange homepage with a pill-shaped Start CCA button and gentle floating motion. Animated source checks, metric resolution, peer selection, source audit, EV/revenue, EV/EBITDA, P/E, peer-median and quartile-based per-share valuation, and CSV export.
 
-## Preview-only deployments
-No Git continuous deployment is configured. Deploy manually to Netlify site `0ce72e95-a8f4-423f-bd05-2270230fa3b4` using a draft deploy. Never use `--prod` or publish a deploy to the main site URL without explicit user authorization. `.netlify/` is ignored and must not be committed.
+## Public data lookup
+The Netlify function `public-quote` reads ordinary public Finviz quote pages without a paid API or authentication. Enter a ticker; common company-name aliases are also supported. Results retain source URLs and retrieval times and are clearly marked unverified. Public pages can change or block requests. The function does not bypass access restrictions or automatically retry failures. Macrotrends and Yahoo Finance cross-checks are not connected. A public Finviz snapshot alone does not produce a completed CCA or implied valuation.
 
-## Local preview
-Serve the `site` directory with any static HTTP server. No build or dependencies required.
+## Full analysis through imports
+Import standardized CSV snapshots from Finviz, Macrotrends and Yahoo Finance. The template is downloadable in the app. Native provider export layouts need conversion to this standardized format. Imports stay in the current browser; there is no shared database or paid API subscription.
 
-## Planned data policy
-Use only Finviz, Macrotrends and Yahoo Finance. Start with Finviz; check available equivalent figures against Macrotrends and Yahoo. If sources disagree, select Yahoo. If Finviz is absent, use Macrotrends checked against Yahoo, falling back to Yahoo. Flag conflicts if Yahoo is absent; mark completely missing metrics unavailable. Align periods, units, currencies and as-of dates before comparing. Provider access and licensing remain to be resolved before live integration.
+Start with Finviz; compare matching periods, currency and snapshot dates against available Macrotrends and Yahoo figures. Use a 0.5% rounding tolerance. When comparable figures disagree, select Yahoo, or mark the conflict unresolved if Yahoo is unavailable. If Finviz is missing, use Macrotrends then Yahoo. Missing metrics remain missing. Differing periods, dates or currencies are excluded from cross-checks and reported in source audits.
+
+The engine uses positive enterprise values and denominators for multiples. At least two selected peers with compatible period, currency and dates are needed. The valuation bridge requires EBITDA, net debt, preferred equity, minority interest and shares; no missing item is assumed zero. Peers are suggested by exact imported industry labels and require user review. Calculations are indicative and use unadjusted TTM figures.
+
+## Deployment
+Netlify site ID: 0ce72e95-a8f4-423f-bd05-2270230fa3b4. Publish directory: site. Functions: netlify/functions. Deploy only to the design-preview branch or as draft deploys. Never deploy to production without explicit user authorization. .netlify/ is ignored. No paid API, subscription or new hosting plan is configured. Netlify usage remains subject to the existing account plan.

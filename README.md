@@ -17,3 +17,9 @@ The engine uses positive enterprise values and denominators for multiples. At le
 
 ## Deployment
 Netlify site ID: 0ce72e95-a8f4-423f-bd05-2270230fa3b4. Publish directory: site. Functions: netlify/functions. Deploy only to the design-preview branch or as draft deploys. Never deploy to production without explicit user authorization. .netlify/ is ignored. No paid API, subscription or new hosting plan is configured. Netlify usage remains subject to the existing account plan.
+
+
+## Automatic five-peer comparison
+Public searches now discover candidates from Finviz's public same-industry screener, rank them by market-cap proximity within the returned results, and fetch five peer quotes automatically. When the public screener is unavailable, industry metadata from the accessible quote page ranks exact-industry peers first, related industry families second, then broader source suggestions. These are labeled separately; the app does not bypass a blocked screener. ETF holding lists are excluded from peer candidates. The table appears directly below the progress steps, fills progressively, and shows the target, peer rows, source links, missing figures and indicative peer medians. The target is excluded from medians; missing/nonpositive ratio values are excluded. EBITDA is not back-calculated from rounded multiples. Public cross-source validation remains pending.
+
+Use Edit / import peers to replace the automatic set with up to ten ticker symbols or a TXT/CSV ticker list. A ticker-only file with an optional ticker header is supported. Imported standardized financial snapshots remain supported separately. Comparison CSV export includes source/status information. No paid data service or automatic production deployment is configured.

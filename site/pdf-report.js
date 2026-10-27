@@ -1,0 +1,34 @@
+import {PUBLIC_COLUMNS} from './peer-model.js';
+import {metric,summary,valuationModel,freshness} from './comparison-model.js';
+import {coverage} from './workbench-model.js';
+const ascii=value=>String(value??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[–—]/g,'-').replace(/×/g,'x').replace(/→/g,'>').replace(/[^\x20-\x7E]/g,'?');
+const escaped=value=>ascii(value).replace(/[\\()]/g,'\\$&');
+const compact=value=>{if(!Number.isFinite(value))return '-';for(const [unit,n]of [['T',1e12],['B',1e9],['M',1e6],['K',1e3]])if(Math.abs(value)>=n)return(value/n).toFixed(1)+unit;return value.toFixed(2);};
+const wrap=(value,width)=>{const words=ascii(value).split(/\s+/),lines=[];let line='';for(const word of words){if((line+' '+word).trim().length>width){if(line)lines.push(line);line=word;}else line=(line+' '+word).trim();}if(line)lines.push(line);return lines;};
+export function buildCCAReport(state){
+ const W=792,H=612,commands=[],links=[];const model=valuationModel(state),score=coverage(state),usd={...state,mode:'usd'};const amber=[1,.407,.114],ink=[.08,.06,.04],muted=[.4,.35,.3];
+ const color=c=>c.join(' ');const rect=(x,y,w,h,c)=>commands.push(`${color(c)} rg ${x} ${H-y-h} ${w} ${h} re f`);
+ const text=(value,x,y,size=9,c=ink,bold=false)=>commands.push(`BT /${bold?'F2':'F1'} ${size} Tf ${color(c)} rg 1 0 0 1 ${x} ${H-y-size} Tm (${escaped(value)}) Tj ET`);
+ const line=(x,y,w)=>rect(x,y,w,.4,[.83,.78,.73]);const short=(value,n)=>ascii(value).length>n?ascii(value).slice(0,n-3)+'...':ascii(value);
+ rect(0,0,W,68,ink);text('cca. / COMPARABLE COMPANY ANALYSIS',32,16,9,amber,true);text(`${state.target.ticker} / ${short(state.target.name,47)}`,32,32,22,[1,1,1],true);text('ONE-PAGE REVIEW',634,22,9,[1,1,1],true);text(new Date().toISOString().slice(0,10),634,39,9,[.75,.7,.65]);
+ const metrics=[['USD DATA COVERAGE',`${score.score}% (${score.available}/${score.total})`],['SOURCE AGREEMENT',`${score.crossChecked} figures`],['CALCULATED MULTIPLES',`${score.derived} figures`],['MISSING / UNCERTAIN',`${score.missing} / ${score.uncertain}`]];
+ metrics.forEach(([label,value],i)=>{const x=32+i*184;rect(x,81,176,39,[.97,.94,.9]);text(label,x+10,87,7,muted,true);text(value,x+10,99,13,ink,true);});
+ text('IMPLIED VALUATION / '+(state.valuationMetric||'EV/EBITDA'),32,134,9,muted,true);
+ [['P25',model.low],['PEER MEDIAN',model.mid],['P75',model.high]].forEach(([label,value],i)=>{const x=32+i*184;text(label,x,150,7,muted);text(value===null?'Unavailable':'USD '+value.toFixed(2),x,161,18,i===1?amber:ink,true);});
+ text('Current listed price (USD)',598,150,7,muted);text(model.price>0?model.price.toFixed(2):'Unavailable',598,164,13,ink,true);
+ text('USD / whole units. Target excluded from summaries. Unchecked peers marked OUT.',32,194,8,muted);
+ const widths=[104,...Array(9).fill(55),129],xs=[32];for(let i=0;i<widths.length;i++)xs.push(xs[i]+widths[i]);
+ const labels=['COMPANY','PRICE','MKT CAP','EV','REV TTM','EBITDA','NET INC','EV/REV','EV/EBITDA','P/E','TTM END / CHECKED'];const top=211,rowH=18;rect(32,top,728,20,ink);labels.forEach((label,i)=>text(label,xs[i]+5,top+6,i===8?6:6.5,[1,1,1],true));
+ const companies=[{ticker:state.target.ticker,quote:state.target,role:'TARGET'},...state.rows.map(row=>({...row,role:row.included===false?'OUT':'PEER'}))];
+ let y=top+20;for(const [i,row]of companies.entries()){rect(32,y,728,rowH,i===0?[1,.92,.85]:i%2?[.98,.97,.95]:[1,1,1]);text(`${row.ticker} ${row.role==='TARGET'?'*':row.role==='OUT'?'(OUT)':''}`,37,y+5,8,ink,i===0);PUBLIC_COLUMNS.forEach(([key],j)=>{const fact=metric(row.quote,key,'usd');text(Number.isFinite(fact.value)?compact(fact.value)+(j>5?'x':''):'-',xs[j+1]+5,y+5,7.5,ink);});const end=metric(row.quote,'EBITDA').period_end||'?';const checked=freshness(row.quote).checkedAt?.slice(0,10)||'?';text(`${end} / ${checked}`,xs[10]+5,y+5,6.5,muted);y+=rowH;}
+ for(const method of ['median','mean']){rect(32,y,728,rowH,[.98,.9,.82]);text('PEER '+method.toUpperCase(),37,y+5,7,ink,true);PUBLIC_COLUMNS.forEach(([key],j)=>{const s=summary(usd,key,method);text(s?compact(s.value)+(j>5?'x':''):'-',xs[j+1]+5,y+5,7.5,ink,true);});y+=rowH;}
+ y+=10;const methodText=state.valuationMetric==='P/E'?'P/E: peer multiple x net income; scale equity by market cap and listed price.':'EV method: peer multiple x TTM denominator, less inferred EV-minus-market-cap bridge; scale by market cap and listed price.';
+ const notes=state.notes?`Review note: ${state.notes}`:'Review note: none recorded.';
+ const copy=[`${state.periodPolicy==='strict'?'Strict matching TTM end dates.':'Rolling TTM; known ends within 100 days; unknown dates provisional.'} Source-check time is not a market quote time.`,methodText,'Current Yahoo spot FX; no historical average FX. Debt/cash/ADR adjustments are not independently reconciled. Illustrative peer pricing, not a forecast.',short(notes,190)];
+ for(const paragraph of copy){for(const row of wrap(paragraph,151)){if(y>568)break;text(row,32,y,7.5,muted);y+=10;}y+=2;}
+ line(32,582,728);text('Full source audit and notes: Excel / shared analysis file.',32,589,7,muted);['Finviz','Macrotrends','Yahoo'].forEach((label,i)=>text(label,[565,612,690][i],589,7,muted,true));
+ const all=[state.target,...state.rows.map(r=>r.quote).filter(Boolean)];const sourceDates=all.flatMap(q=>(q.source_checks||[]).filter(c=>c.checked_at).map(c=>c.checked_at.slice(0,10)));text('Source check dates: '+(sourceDates.length?[...new Set(sourceDates)].sort().join(', '):'unconfirmed'),32,600,6,muted);
+ const sourceLinks=[`https://finviz.com/quote.ashx?t=${encodeURIComponent(state.target.ticker)}`,`https://www.macrotrends.net/stocks/charts/${encodeURIComponent(state.target.ticker)}/`, `https://finance.yahoo.com/quote/${encodeURIComponent(state.target.ticker)}/key-statistics/`];sourceLinks.forEach((url,i)=>links.push({url,rect:[[565,612,690][i],9,[601,681,727][i],24]}));
+ const stream=commands.join('\n');const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R /Annots [${links.map((_,i)=>`${7+i} 0 R`).join(' ')}] >>`,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>',`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,...links.map(({url,rect})=>`<< /Type /Annot /Subtype /Link /Rect [${rect.join(' ')}] /Border [0 0 0] /A << /S /URI /URI (${escaped(url)}) >> >>`)];
+ let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((object,i)=>{offsets.push(pdf.length);pdf+=`${i+1} 0 obj\n${object}\nendobj\n`;});const xref=pdf.length;pdf+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n${offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;return new TextEncoder().encode(pdf);
+}

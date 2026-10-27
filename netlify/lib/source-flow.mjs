@@ -9,18 +9,37 @@ function display(value){if(Math.abs(value)>=1e12)return (value/1e12).toFixed(2)+
 function fact(key,value,source,url,options={}){return {key,value,display:options.display??display(value),source,url,currency:ratios.has(key)||key==='Shs Outstand'?null:options.currency??null,basis:financial.has(key)?'TTM':ratios.has(key)?'reported-multiple':key==='Shs Outstand'?'shares':'latest',period_end:options.period_end||null,as_of:options.as_of||null,retrieved_at:new Date().toISOString()};}
 export function finvizFacts(quote){return Object.fromEntries(METRICS.map(key=>{const value=number(quote.fields?.[key]);return [key,value===null?null:fact(key,value,'Finviz',quote.source_url,{display:quote.fields[key],currency:key==='Price'||key==='Market Cap'||key==='Enterprise Value'?'USD':null})];}));}
 function jsonField(html,key){const escaped=key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');const rx=new RegExp('"'+escaped+'"\\s*:\\s*\\{([^{}]{0,600})\\}','g');for(const match of html.matchAll(rx)){const raw=match[1].match(/"raw"\s*:\s*(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/i);if(raw)return Number(raw[1]);}const simple=html.match(new RegExp('"'+escaped+'"\\s*:\\s*(-?\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?)','i'));return simple?Number(simple[1]):null;}
-function unwrappedScripts(html){let result=html;for(const match of html.matchAll(/<script\b[^>]*type=["']application\/json["'][^>]*>([\s\S]*?)<\/script>/gi)){try{const data=JSON.parse(match[1]);if(typeof data.body==='string'&&data.body.length<2000000)result+='\n'+data.body;}catch{}}return result;}
+function scopedYahooJSON(html,ticker){
+ const gathered=[];let visited=0;const modules=['price','financialData','defaultKeyStatistics','summaryDetail'];
+ const isBound=url=>{try{const value=decodeURIComponent(url||'');return new RegExp('(?:quoteSummary/|symbols=)'+ticker.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?:[?&,/]|$)','i').test(value);}catch{return false;}};
+ function walk(node,bound=false,depth=0){if(!node||typeof node!=='object'||depth>18||++visited>30000)return;
+ const symbol=typeof node.symbol==='string'?node.symbol:node.symbol?.raw;
+ if(symbol===ticker)gathered.push(node);
+ if(node.price?.symbol===ticker){for(const module of modules)if(node[module])gathered.push({[module]:node[module]});}
+ if(bound&&node.quoteSummary?.result)for(const result of node.quoteSummary.result){if(result.price?.symbol&&result.price.symbol!==ticker)continue;for(const module of modules)if(result[module])gathered.push({[module]:result[module]});}
+ if(bound&&(!node.price?.symbol||node.price.symbol===ticker))for(const module of modules)if(node[module])gathered.push({[module]:node[module]});
+ if(typeof node.body==='string'){try{walk(JSON.parse(node.body),bound||isBound(node.url),depth+1);}catch{}}
+ for(const [key,value] of Object.entries(node))if(key!=='body'&&typeof value==='object')walk(value,bound||isBound(node.url),depth+1);
+ }
+ for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){try{const bound=isBound(match[1].match(/data-url=["']([^"']+)["']/)?.[1]);walk(JSON.parse(match[2]),bound);}catch{}}
+ return JSON.stringify(gathered);
+}
 export function parseYahoo(html,url){
- const raw=unwrappedScripts(html);const financialCurrency=raw.match(/"financialCurrency"\s*:\s*"([A-Z]{3})"/)?.[1]||null;
- const quoteCurrency=raw.match(/"currency"\s*:\s*"([A-Z]{3})"/)?.[1]||clean(html).match(/Currency in ([A-Z]{3})/)?.[1]||null;
- const dateValue=jsonField(raw,'regularMarketTime');const asof=dateValue?new Date(dateValue*1000).toISOString().slice(0,10):null;
- const labels={'Price':[/^Price$/i,/^Previous Close$/i],'Market Cap':[/^Market Cap(?:italization)?(?:\s|\()/i],'Enterprise Value':[/^Enterprise Value(?:\s|\()/i],'Sales':[/^Revenue\s*\(ttm\)/i],'EBITDA':[/^EBITDA(?:\s|$)/i],'Income':[/^Net Income Avi to Common\s*\(ttm\)/i,/^Net Income.*\(ttm\)/i],'EV/Sales':[/^Enterprise Value\/Revenue/i],'EV/EBITDA':[/^Enterprise Value\/EBITDA/i],'P/E':[/^Trailing P\/E/i],'Shs Outstand':[/^Shares Outstanding/i]};
+ const ticker=decodeURIComponent(new URL(url).pathname.split('/')[2]||'');
+ const scoped=scopedYahooJSON(html,ticker);const financialCurrency=scoped.match(/"financialCurrency"\s*:\s*"([A-Z]{3})"/)?.[1]||null;
+ const pageText=clean(html);const quoteCurrency=scoped.match(/"currency"\s*:\s*"([A-Z]{3})"/)?.[1]||pageText.match(/Currency in ([A-Z]{3})/)?.[1]||null;
+ const dateValue=jsonField(scoped,'regularMarketTime');const asof=dateValue?new Date(dateValue*1000).toISOString().slice(0,10):null;
+ const labels={'Price':[/^Price$/i],'Market Cap':[/^Market Cap(?:italization)?(?:\s|\(|$)/i],'Enterprise Value':[/^Enterprise Value(?:\s|\(|$)/i],'Sales':[/^Revenue\s*\(ttm\)/i],'EBITDA':[/^EBITDA(?:\s|$)/i],'Income':[/^Net Income Avi to Common\s*\(ttm\)/i,/^Net Income.*\(ttm\)/i],'EV/Sales':[/^Enterprise Value\/Revenue/i],'EV/EBITDA':[/^Enterprise Value\/EBITDA/i],'P/E':[/^Trailing P\/E/i],'Shs Outstand':[/^Shares Outstanding/i]};
  const structured={'Price':'regularMarketPrice','Market Cap':'marketCap','Enterprise Value':'enterpriseValue','Sales':'totalRevenue','EBITDA':'ebitda','Income':'netIncomeToCommon','EV/Sales':'enterpriseToRevenue','EV/EBITDA':'enterpriseToEbitda','P/E':'trailingPE','Shs Outstand':'sharesOutstanding'};
- const tableRows=[...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(row=>[...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(cell=>clean(cell[1]))).filter(row=>row.length>=2);
- const facts={};for(const key of METRICS){let value=jsonField(raw,structured[key]);let shown=null;let matchLabel=null;if(value===null){for(const row of tableRows){if(labels[key]?.some(pattern=>pattern.test(row[0]))){matchLabel=row[0];value=number(row[1]);if(value!==null){shown=row[1];break;}}}}
- // An EBITDA table row is accepted only when explicitly identified as TTM.
- if(key==='EBITDA'&&value!==null&&matchLabel&&!/ttm/i.test(matchLabel))value=null;
- facts[key]=value===null?null:fact(key,value,'Yahoo Finance',url,{display:shown??display(value),currency:financial.has(key)?financialCurrency:quoteCurrency,as_of:asof});}
+ const tables=[...html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)].map(table=>({ttm:/Revenue\s*\(ttm\)/i.test(clean(table[1])),rows:[...table[1].matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map(row=>[...row[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(cell=>clean(cell[1]))).filter(row=>row.length>=2)}));
+ const quarter=tables.flatMap(table=>table.rows).find(row=>/^Most Recent Quarter/.test(row[0]))?.[1];const parsedQuarter=quarter?new Date(quarter+' UTC'):null;const period_end=parsedQuarter&&!Number.isNaN(parsedQuarter.valueOf())?parsedQuarter.toISOString().slice(0,10):null;
+ const pageSymbol=clean(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]||html.match(/<title>([\s\S]*?)<\/title>/i)?.[1]||'');const targetPage=pageSymbol.includes('('+ticker+')')||new RegExp('\\b'+ticker+'\\b').test(pageSymbol);
+ const facts={};for(const key of METRICS){let value=null,shown=null;
+ // Prefer the target page's displayed current column over embedded historical or unrelated quote records.
+ if(targetPage)for(const table of tables){for(const row of table.rows){if(labels[key]?.some(pattern=>pattern.test(row[0]))&&(key!=='EBITDA'||/ttm/i.test(row[0])||table.ttm)){value=number(row[1]);if(value!==null){shown=row[1];break;}}}if(value!==null)break;}
+ if(key==='Price'&&targetPage){const priceNode=html.match(/<span\b[^>]*data-testid=["']qsp-price["'][^>]*>([\s\S]*?)<\/span>/i);if(priceNode){value=number(clean(priceNode[1]));shown=clean(priceNode[1]);}else for(const tag of html.matchAll(/<fin-streamer\b([^>]*)>([\s\S]*?)<\/fin-streamer>/gi)){if(tag[1].includes('data-symbol="'+ticker+'"')&&tag[1].includes('data-field="regularMarketPrice"')){value=number(clean(tag[2]));shown=clean(tag[2]);break;}}}
+ if(value===null)value=jsonField(scoped,structured[key]);
+ facts[key]=value===null?null:fact(key,value,'Yahoo Finance',url,{display:shown??display(value),currency:financial.has(key)?financialCurrency:quoteCurrency,as_of:financial.has(key)?null:asof,period_end:financial.has(key)?period_end:null});}
  return facts;
 }
 export function parseMacro(html,url,key){

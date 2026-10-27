@@ -16,7 +16,7 @@ export function buildCCAReport(state){
  text('IMPLIED VALUATION / '+(state.valuationMetric||'EV/EBITDA'),32,134,9,muted,true);
  [['P25',model.low],['PEER MEDIAN',model.mid],['P75',model.high]].forEach(([label,value],i)=>{const x=32+i*184;text(label,x,150,7,muted);text(value===null?'Unavailable':'USD '+value.toFixed(2),x,161,18,i===1?amber:ink,true);});
  text('Current listed price (USD)',598,150,7,muted);text(model.price>0?model.price.toFixed(2):'Unavailable',598,164,13,ink,true);
- text('USD / whole units. Target excluded from summaries. Unchecked peers marked OUT.',32,194,8,muted);
+ text('USD / whole units. Target excluded from summaries. Unchecked peers marked OUT. Negative P/E is shown; excluded from P/E summaries.',32,194,8,muted);
  const widths=[104,...Array(9).fill(55),129],xs=[32];for(let i=0;i<widths.length;i++)xs.push(xs[i]+widths[i]);
  const labels=['COMPANY','PRICE','MKT CAP','EV','REV TTM','EBITDA','NET INC','EV/REV','EV/EBITDA','P/E','TTM END / CHECKED'];const top=211,rowH=18;rect(32,top,728,20,ink);labels.forEach((label,i)=>text(label,xs[i]+5,top+6,i===8?6:6.5,[1,1,1],true));
  const companies=[{ticker:state.target.ticker,quote:state.target,role:'TARGET'},...state.rows.map(row=>({...row,role:row.included===false?'OUT':'PEER'}))];

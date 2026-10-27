@@ -1,3 +1,4 @@
+import {resolveLiveMetric} from './source-flow.mjs';
 const fxCache=new Map();
 const moneyKeys=new Set(['Price','Market Cap','Enterprise Value','Sales','EBITDA','Income']);
 export async function usdRate(currency,fetcher=fetch){
@@ -16,16 +17,21 @@ export async function usdRate(currency,fetcher=fetch){
 }
 export async function normalizeQuote(quote,fetcher=fetch){
  const normalized={};const rates={};
- for(const [key,decision] of Object.entries(quote.metric_sources||{})){
+ for(const [key,original] of Object.entries(quote.metric_sources||{})){
+ let decision=original;
  let currency=decision.currency;let corroborated=null;
  if(moneyKeys.has(key)&&!currency&&Number.isFinite(decision.value)){
  const matches=(decision.observations||[]).filter(o=>o.currency&&Math.abs(o.value-decision.value)<=Math.max(Math.abs(decision.value),1)*.005);
  const currencies=[...new Set(matches.map(o=>o.currency))];if(currencies.length===1){currency=currencies[0];corroborated=matches.find(o=>o.currency===currency);}
  }
+ if(moneyKeys.has(key)&&!currency){
+ const verified=(original.observations||[]).filter(f=>f.currency&&Number.isFinite(f.value)&&(!['Sales','EBITDA','Income'].includes(key)||f.basis==='TTM'));
+ if(verified.length){const datasets=Object.fromEntries(verified.map(f=>[f.source,{[key]:f}]));const resolved=resolveLiveMetric(key,datasets,quote.source_checks||[]);decision={...resolved,observations:original.observations,reason:'USD view uses the first usable confirmed-currency source under the source priority rule. The original selected figure is retained in the original-currency view. '+resolved.reason};currency=decision.currency;}
+ }
  if(!moneyKeys.has(key)){normalized[key]={...decision,original_currency:null,original_value:decision.value,normalization:'not-monetary'};continue;}
  if(currency&&!rates[currency])rates[currency]=await usdRate(currency,fetcher);
  const fx=rates[currency];const value=Number.isFinite(decision.value)&&fx?.rate?decision.value*fx.rate:null;
- normalized[key]={...decision,value,display:value===null?null:String(value),currency:value===null?null:'USD',original_value:decision.value,original_currency:currency||null,fx:fx||null,normalization:value===null?'unavailable':fx.rate===1?'USD source figure':'spot FX conversion',currency_evidence:corroborated?{source:corroborated.source,url:corroborated.url,reason:'Currency corroborated by a matching source figure within 0.5%; reporting date remains independently checked.'}:null};
+ normalized[key]={...decision,value,display:value===null?null:String(value),currency:value===null?null:'USD',original_value:decision.value,original_currency:currency||null,fx:fx||null,normalization:value===null?'unavailable':fx.rate===1?'USD source figure':'spot FX conversion',original_priority_source:original.source,currency_evidence:corroborated?{source:corroborated.source,url:corroborated.url,reason:'Currency corroborated by a matching source figure within 0.5%; reporting date remains independently checked.'}:null};
  }
  return {...quote,normalized,fx_rates:rates,normalized_at:new Date().toISOString(),normalization_note:'USD monetary comparison. FX uses current Yahoo quotes, not historical TTM average rates. Original source figures are retained. Unknown currencies and failed FX are excluded.'};
 }

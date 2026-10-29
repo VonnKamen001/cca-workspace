@@ -25,3 +25,7 @@
 .market-snapshot-note{padding:16px 20px;margin-top:18px;background:#1b130c;border:1px solid #604123;border-radius:11px;color:#c9a883;font-size:10px;line-height:1.8}.market-snapshot-note strong{display:block;color:#efc79f;font-size:12px}.market-snapshot-note span{display:block;margin-top:5px}.market-snapshot-note p{margin:7px 0 0}.market-snapshot-note.snapshot-warning{border-color:#ba6536;background:#2e180b}
 
 .live-metric.negative-multiple>span{color:#e8aa84}.live-metric.negative-multiple .review-flag{max-width:135px;white-space:normal;line-height:1.6}
+
+/* Six providers remain readable on narrow screens. */
+.sources{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 32px}.source-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:700px){.sources{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px}.source-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}

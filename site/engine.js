@@ -1,4 +1,4 @@
-export const SOURCES = ['Finviz', 'Macrotrends', 'Yahoo Finance'];
+export const SOURCES = ['Finviz', 'Macrotrends', 'Yahoo Finance', 'SEC Filings', 'Stock Analysis', 'Google Finance'];
 export const METRICS = ['revenue','ebitda','net_income','enterprise_value','market_cap','net_debt','preferred_equity','minority_interest','shares','price'];
 export const LABELS = {revenue:'Revenue',ebitda:'EBITDA',net_income:'Net income',enterprise_value:'Enterprise value',market_cap:'Market cap',net_debt:'Net debt',preferred_equity:'Preferred equity',minority_interest:'Minority interest',shares:'Shares outstanding',price:'Share price'};
 const nonnegative = new Set(['revenue','enterprise_value','market_cap','preferred_equity','minority_interest','price']);
@@ -24,13 +24,13 @@ export function parseCSV(text) {
     if(!/^[A-Z0-9.^=-]{1,20}$/.test(record.ticker))throw new Error(`${at}: invalid ticker.`);
     if(record.name.length>150||record.industry.length>150)throw new Error(`${at}: company name or industry is too long.`);
     const source=SOURCES.find(s=>s.toLowerCase()===record.source.toLowerCase());
-    if(!source)throw new Error(`${at}: use only Finviz, Macrotrends or Yahoo Finance.`);record.source=source;
+    if(!source)throw new Error(`${at}: use one of the six supported sources.`);record.source=source;
     if(!validDate(record.as_of))throw new Error(`${at}: as_of must be a valid YYYY-MM-DD date.`);
     if(!/^TTM:\d{4}-\d{2}-\d{2}$/.test(record.period)||!validDate(record.period.slice(4)))throw new Error(`${at}: period must be TTM:YYYY-MM-DD. Forward estimates are not supported yet.`);
     if(record.period.slice(4)>record.as_of)throw new Error(`${at}: the financial period cannot end after the snapshot date.`);
     if(!/^[A-Z]{3}$/.test(record.currency))throw new Error(`${at}: use a three-letter currency code.`);
     for(const key of METRICS){const value=record[key];if(value===undefined||value===''){record[key]=null;continue;}if(!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value))throw new Error(`${at}: ${key} must be a number in whole units, without currency symbols, commas or K/M/B suffixes.`);record[key]=Number(value);if(!Number.isFinite(record[key])||Math.abs(record[key])>1e17)throw new Error(`${at}: ${key} is out of range.`);if(nonnegative.has(key)&&record[key]<0)throw new Error(`${at}: ${key} cannot be negative.`);if(key==='shares'&&record[key]<=0)throw new Error(`${at}: shares must be positive.`);}
-    if(record.source_url){let url;try{url=new URL(record.source_url);}catch{throw new Error(`${at}: invalid source URL.`);}const hosts=source==='Finviz'?['finviz.com','elite.finviz.com']:source==='Macrotrends'?['macrotrends.net','www.macrotrends.net']:['finance.yahoo.com'];if(url.protocol!=='https:'||!hosts.includes(url.hostname)||url.username||url.password)throw new Error(`${at}: source URL must be an HTTPS page on ${source}.`);record.source_url=url.href;}
+    if(record.source_url){let url;try{url=new URL(record.source_url);}catch{throw new Error(`${at}: invalid source URL.`);}const hosts={'Finviz':['finviz.com','elite.finviz.com'],'Macrotrends':['macrotrends.net','www.macrotrends.net'],'Yahoo Finance':['finance.yahoo.com'],'SEC Filings':['sec.gov','www.sec.gov','data.sec.gov'],'Stock Analysis':['stockanalysis.com','www.stockanalysis.com'],'Google Finance':['www.google.com','google.com']}[source];if(url.protocol!=='https:'||!hosts.includes(url.hostname)||url.username||url.password||(source==='Google Finance'&&!url.pathname.startsWith('/finance/')))throw new Error(`${at}: source URL must be an HTTPS page on ${source}.`);record.source_url=url.href;}
     record.imported_at=new Date().toISOString();
     const key=recordKey(record);if(seen.has(key))throw new Error(`${at}: duplicate snapshot for this ticker, source, date and period.`);seen.add(key);return record;
   });

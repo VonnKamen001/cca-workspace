@@ -1,6 +1,6 @@
-import {coverage,sensitivity,makeSnapshot,validateSnapshot} from './workbench-model.js';
-import {freshness} from './comparison-model.js';
-import {buildCCAReport} from './pdf-report.js';
+import {coverage,sensitivity,makeSnapshot,validateSnapshot} from './workbench-model.js?v=20261028-six-sources-r2';
+import {freshness} from './comparison-model.js?v=20261028-six-sources-r2';
+import {buildCCAReport} from './pdf-report.js?v=20261028-six-sources-r2';
 const key='cca-saved-analyses-v1';const draftKey='cca-note-drafts-v1';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const usd=value=>Number.isFinite(value)?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(value):'—';

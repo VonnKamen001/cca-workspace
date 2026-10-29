@@ -1,9 +1,9 @@
-import {PUBLIC_COLUMNS} from './peer-model.js';
-import {metric,MULTIPLES,valuationModel,freshness} from './comparison-model.js';
+import {PUBLIC_COLUMNS} from './peer-model.js?v=20261028-six-sources-r2';
+import {metric,MULTIPLES,valuationModel,freshness} from './comparison-model.js?v=20261028-six-sources-r2';
 export const SNAPSHOT_VERSION=1;
 const tickerPattern=/^[A-Z][A-Z0-9.-]{0,14}$/;
-const providers=['finviz.com','macrotrends.net','yahoo.com'];
-function safeURL(value){try{const u=new URL(value);return u.protocol==='https:'&&providers.some(host=>u.hostname===host||u.hostname.endsWith('.'+host));}catch{return false;}}
+const providers=['finviz.com','macrotrends.net','yahoo.com','sec.gov','stockanalysis.com'];
+function safeURL(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&(providers.some(host=>u.hostname===host||u.hostname.endsWith('.'+host))||['google.com','www.google.com'].includes(u.hostname)&&u.pathname.startsWith('/finance/'));}catch{return false;}}
 export function validateSnapshot(value){
  if(!value||value.version!==SNAPSHOT_VERSION||!value.state?.target||!Array.isArray(value.state.rows)||value.state.rows.length>10)throw new Error('Choose a supported CCA analysis file (up to 10 peers).');
  value.id=typeof value.id==='string'&&/^[A-Za-z0-9-]{1,80}$/.test(value.id)?value.id:globalThis.crypto.randomUUID();value.title=String(value.title||'Saved comparison').slice(0,90);value.savedAt=Number.isFinite(Date.parse(value.savedAt))?value.savedAt:new Date().toISOString();

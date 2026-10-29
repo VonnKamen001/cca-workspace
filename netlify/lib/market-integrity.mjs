@@ -2,7 +2,7 @@ const keys=['Price','Market Cap','Enterprise Value','Shs Outstand'];
 const positive=f=>Number.isFinite(f?.value)&&f.value>0;
 export function reconcileMarket(quote,datasets){
  const decisions={...quote.metric_sources};const candidates=[];
- for(const source of ['Finviz','Yahoo Finance']){
+ for(const source of ['Finviz','Yahoo Finance','Stock Analysis','Google Finance']){
  const facts=datasets[source]||{},price=facts.Price,cap=facts['Market Cap'],shares=facts['Shs Outstand'];
  if(!positive(price)||!positive(cap)||!positive(shares)||price.currency!==cap.currency){candidates.push({source,valid:false,reason:'A same-currency price, market cap and reported shares are required.'});continue;}
  const frame=price.snapshot_id;const aligned=!!frame&&frame===cap.snapshot_id&&frame===shares.snapshot_id;const implied=price.value*shares.value;const difference=Math.abs(cap.value-implied)/Math.max(cap.value,implied);
